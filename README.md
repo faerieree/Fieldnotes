@@ -1,3 +1,32 @@
-# Fieldnotes
+# Fieldnotes — NJ LCSW hours
 
-Personal NJ LCSW hours and supervision tracker. GitHub Pages hosts the app; Supabase Free provides private account-based cloud storage. Application code only: personal records and credentials are not stored in this repository.
+A personal hours and supervision tracker. React + Vite on GitHub Pages; Supabase Free provides authentication and private cloud storage. Logged records, supervisor details, backups and personal hours must not be committed to this public repository.
+
+## One-time free setup
+
+1. Create a **Free** project at https://supabase.com/dashboard. Keep the project on Free; no paid add-ons or custom domain are needed.
+2. In its SQL Editor, run `supabase/setup.sql`. This creates a workspace table with row-level policies so each signed-in user can only read and update their own record. The save function checks revisions to prevent one device silently overwriting another.
+3. In Supabase Authentication → URL Configuration, set the Site URL and allowed redirect URL to the actual GitHub Pages site URL (including its repository path and trailing slash). Enable email authentication. Keep email confirmation enabled.
+4. In `public/config.json`, enter the project's HTTPS URL and **publishable** API key. This key is intended for browser apps; account sessions and database policies protect records. Never put a secret/service-role key here.
+5. In GitHub repository Settings → Pages, choose GitHub Actions as the source. The included workflow builds and deploys the site on pushes to `main`.
+6. Open the site, create a tracker login, confirm its email, and sign in. This login is separate from GitHub. Sign into the same tracker account on each device.
+
+## Move existing hours
+
+In the previous private tracker, open Settings → Full backup. In this version, choose Import previous hours or Settings → Import backup, review the totals, then confirm the import. Imports replace the signed-in account's cloud record only after confirmation. Export a current backup first if it already has data.
+
+Totals distinguish confirmed, pending and questionable work. Weekly assumptions are not confirmed hours. Actual activities replace matching assumed minutes in the displayed total, preventing double-counting.
+
+## Free-plan limits
+
+GitHub Pages requires a public repository on GitHub Free. Supabase Free has usage limits, may pause after a week of inactivity, and does not include automatic database backups. Use Full backup regularly. Do not upload identifiable client information; use anonymous activity codes and keep clinical records in the employer-approved system.
+
+## Development
+
+Use Node 24. Run `npm ci`, `npm test`, then `npm run build`. `npm run dev` serves a development version. Built assets use relative paths to work in a GitHub Pages project subdirectory. `public/config.json` is the only runtime connection configuration.
+
+Official references:
+- https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages
+- https://supabase.com/pricing
+- https://supabase.com/docs/guides/database/postgres/row-level-security
+- https://supabase.com/docs/guides/getting-started/api-keys
