@@ -31,9 +31,12 @@ GitHub Pages requires a public repository on GitHub Free. Supabase Free has usag
 
 Use Node 24. Run `npm ci`, `npm test`, then `npm run build`. `npm run dev` serves a development version. Built assets use relative paths to work in a GitHub Pages project subdirectory. `public/config.json` is the only runtime connection configuration.
 
+Tests cover 20 + 12 accounting, separate supervision totals, Eastern-time and daylight-saving boundaries, automatic catch-up, preserved vacation edits, recurrence idempotence, matching browser/database calculations, and account isolation in Postgres.
+
 Official references:
 - https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages
 - https://supabase.com/pricing
 - https://supabase.com/docs/guides/database/postgres/row-level-security
 - https://supabase.com/docs/guides/getting-started/api-keys
+
 
