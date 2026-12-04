@@ -1,11 +1,11 @@
-# Fieldnotes — NJ LCSW hours
+# reenote · NJ LCSW hours
 
 A personal hours and supervision tracker. React + Vite on GitHub Pages; Supabase Free provides authentication and private cloud storage. Logged records, supervisor details, backups and personal hours must not be committed to this public repository.
 
 ## One-time free setup
 
 1. Create a **Free** project at https://supabase.com/dashboard. Keep the project on Free; no paid add-ons or custom domain are needed.
-2. In its SQL Editor, run `supabase/setup.sql`. This creates a workspace table with row-level policies so each signed-in user can only read and update their own record. The save function checks revisions to prevent one device silently overwriting another.
+2. In its SQL Editor, run `supabase/setup.sql`, then `supabase/weekly_schedule.sql`. This creates a workspace table with row-level policies so each signed-in user can only read and update their own record. The save function checks revisions to prevent one device silently overwriting another.
 3. In Supabase Authentication → URL Configuration, set the Site URL and allowed redirect URL to the actual GitHub Pages site URL (including its repository path and trailing slash). Enable email authentication. Keep email confirmation enabled.
 4. In `public/config.json`, enter the project's HTTPS URL and **publishable** API key. This key is intended for browser apps; account sessions and database policies protect records. Never put a secret/service-role key here.
 5. In GitHub repository Settings → Pages, choose GitHub Actions as the source. The included workflow builds and deploys the site on pushes to `main`.
@@ -13,9 +13,15 @@ A personal hours and supervision tracker. React + Vite on GitHub Pages; Supabase
 
 ## Move existing hours
 
-In the previous private tracker, open Settings → Full backup. In this version, choose Import previous hours or Settings → Import backup, review the totals, then confirm the import. Imports replace the signed-in account's cloud record only after confirmation. Export a current backup first if it already has data.
+Use Settings → Download backup / Restore backup. Restore is validated and replaces the signed-in account’s workspace only after confirmation. Existing activity records, references, supervisor arrangements and audit history remain in the data model.
 
-Totals distinguish confirmed, pending and questionable work. Weekly assumptions are not confirmed hours. Actual activities replace matching assumed minutes in the displayed total, preventing double-counting.
+## Weekly log
+
+The overview and weekly table count reported work immediately; optional weekly review does not gate totals. The recurring template is 20 therapy + 12 other = 32 hours, with 1 supervision hour INCLUDED within the 12. Supervision has its own column, total and running log. Internally the legacy weekly record stores 11 other + 1 supervision, preserving the existing data format without double-counting. The remaining other work is kept together, without inventing category allocations.
+
+Recurring schedules are private account settings, never embedded in public source. A private Postgres worker runs hourly via pg_cron, adding only completed, missing weeks at the configured Eastern-time close. The app also catches up on load. Existing records, including zero-hour vacation weeks, are never overwritten by recurrence. Settings can pause updates or change future hours, supervisor, start date and week close. Defaults for new accounts have recurrence disabled until configured. If the Free project is paused, background updates resume when it is active and missing weeks are caught up.
+
+Detailed activities are optional and replace matching time within a weekly allocation. If recorded activities exceed an allocation, the greater amount is shown. All totals describe reported work; licensure interpretations and supervisor eligibility are retained separately as tentative reference notes.
 
 ## Free-plan limits
 
@@ -30,3 +36,4 @@ Official references:
 - https://supabase.com/pricing
 - https://supabase.com/docs/guides/database/postgres/row-level-security
 - https://supabase.com/docs/guides/getting-started/api-keys
+

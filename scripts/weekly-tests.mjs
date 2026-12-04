@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+import {initial} from '../src/tracker.ts';
+import {ensureWeeklyRecords,weeklyRows,defaultSchedule,nextWeek} from '../src/weekly.ts';
+import {stateSchema} from '../src/schema.ts';
+const schedule={...defaultSchedule('2026-10-26'),enabled:true};
+const fresh={...structuredClone(initial),weeklySchedule:schedule};
+const thursday=new Date('2026-12-03T21:01:00Z');
+let state=ensureWeeklyRecords(fresh,thursday);
+assert.equal(state.baselines.length,6);
+const sums=s=>weeklyRows(s).reduce((a,r)=>[a[0]+r.therapy,a[1]+r.other,a[2]+r.supervision,a[3]+r.total],[0,0,0,0]);
+assert.deepEqual(sums(state),[120,72,6,192]);
+assert.equal(ensureWeeklyRecords(state,thursday),state);
+assert.equal(ensureWeeklyRecords(state,new Date('2026-12-10T20:59:00Z')),state);
+assert.deepEqual(sums(ensureWeeklyRecords(state,new Date('2026-12-10T21:00:00Z'))),[140,84,7,224]);
+assert.equal(nextWeek(state,thursday).date,'2026-12-10');
+assert.equal(ensureWeeklyRecords({...fresh,weeklySchedule:{...schedule,enabled:false}},thursday).baselines.length,0);
+state={...state,baselines:state.baselines.map((b,i)=>i===2?{...b,therapy:0,other:0,supervision:0,exception:'Vacation',reviewed:true}:b)};
+const extended=ensureWeeklyRecords(state,new Date('2026-12-10T21:00:00Z'));
+assert.deepEqual(sums(extended),[120,72,6,192]);
+assert.equal(extended.baselines[2].exception,'Vacation');
+assert.equal(extended.baselines[2].reviewed,true);
+assert.equal(ensureWeeklyRecords({...state,weeklySchedule:{...schedule,therapy:10}},thursday).baselines[0].therapy,20);
+assert.equal(stateSchema.safeParse(extended).success,true);
+assert.equal(stateSchema.safeParse({...state,weeklySchedule:{...schedule,supervision:13}}).success,false);
+// Eastern time, including the daylight-saving boundary; never log a future week.
+assert.equal(ensureWeeklyRecords({...fresh,weeklySchedule:{...schedule,startDate:'2026-10-26'}},new Date('2026-10-29T19:59:00Z')).baselines.length,0);
+assert.equal(ensureWeeklyRecords(fresh,new Date('2026-10-29T20:00:00Z')).baselines.length,1);
+const db=new PGlite();
+await db.exec(`create schema auth; create role authenticated; create role anon; create table auth.users(id uuid primary key); create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$; create function auth.jwt() returns jsonb language sql stable as $$select '{}'::jsonb$$;`);
+await db.exec(await readFile(new URL('../supabase/setup.sql',import.meta.url),'utf8'));
+const sql=await readFile(new URL('../supabase/weekly_schedule.sql',import.meta.url),'utf8');
+await db.exec(sql.split('-- NATIVE_CRON:')[0]);
+for(const date of ['2026-10-29T19:59:00Z','2026-10-29T20:00:00Z','2026-12-03T21:01:00Z','2026-12-10T20:59:00Z','2026-12-10T21:00:00Z']){
+ const actual=(await db.query('select private.fieldnotes_apply_weekly_schedule($1::jsonb,$2::timestamptz) as payload',[JSON.stringify(fresh),date])).rows[0].payload;
+ assert.deepEqual(actual,ensureWeeklyRecords(fresh,new Date(date)));
+}
+const vacation=(await db.query('select private.fieldnotes_apply_weekly_schedule($1::jsonb,$2::timestamptz) as payload',[JSON.stringify(state),'2026-12-10T21:00:00Z'])).rows[0].payload;
+assert.deepEqual(vacation,extended);
+assert.deepEqual((await db.query('select private.fieldnotes_apply_weekly_schedule($1::jsonb,$2::timestamptz) as payload',[JSON.stringify(vacation),'2026-12-10T21:00:00Z'])).rows[0].payload,vacation);
+await db.exec('set role authenticated');
+await assert.rejects(()=>db.query('select private.fieldnotes_sync_weekly_hours()'),e=>e.code==='42501');
+await db.exec('reset role; set role anon');
+await assert.rejects(()=>db.query('select private.fieldnotes_apply_weekly_schedule($1::jsonb,now())',[JSON.stringify(fresh)]),e=>e.code==='42501');
+await db.close();
+console.log('PASS: 20+12=32, separate 6h supervision, weekly catchup, Eastern close/DST, preserved vacation edits, idempotence, matching JS/Postgres recurrence, private scheduler denied to clients.');

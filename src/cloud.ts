@@ -1,6 +1,7 @@
 import {createClient, type SupabaseClient} from '@supabase/supabase-js';
 import {stateSchema} from './schema';
 import {initial,type State} from './tracker';
+import {ensureWeeklyRecords} from './weekly';
 let client:SupabaseClient|null=null;
 export async function initializeCloud(){
   const r=await fetch(import.meta.env.BASE_URL+'config.json',{cache:'no-store'});
@@ -30,4 +31,17 @@ export async function saveWorkspace(state:State,expectedRevision:number):Promise
 export function parseBackup(text:string):State{
   if(new TextEncoder().encode(text).length>8*1024*1024)throw new Error('The backup is larger than 8 MB.');
   const parsed=JSON.parse(text);return stateSchema.parse(parsed.state??parsed) as State;
+}
+
+
+// Catch up after a paused database or missed background run. Existing weeks,
+// including vacation edits, are preserved. A concurrent save is reloaded once.
+export async function loadWeeklyWorkspace(userId:string){
+ for(let attempt=0;attempt<2;attempt++){
+  const record=await loadWorkspace(userId),next=ensureWeeklyRecords(record.state);
+  if(next===record.state)return record;
+  try{return {state:next,revision:await saveWorkspace(next,record.revision)};}
+  catch(error){if(attempt===1||!(error instanceof Error)||!error.message.includes('another device'))throw error;}
+ }
+ throw new Error('Please refresh your cloud record.');
 }

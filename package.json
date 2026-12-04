@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
-    "test": "node --experimental-strip-types scripts/verify.mjs",
+    "test": "node --experimental-strip-types scripts/verify.mjs && node --experimental-strip-types scripts/weekly-tests.mjs",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {
@@ -29,3 +29,4 @@
     "vite": "8.0.13"
   }
 }
+

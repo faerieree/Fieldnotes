@@ -3,8 +3,9 @@ export const buckets:Record<string,string>={therapy:'Psychotherapeutic counselin
 export type Entry={id:string,date:string,context:string,category:string,minutes:number,bucket:string,mode:string,supervisionType:string,groupSize:number,supervisor:string,status:string,tentative:boolean,notes:string,reviewer:string,basis:string,reviewedAt:string,createdAt:string,updatedAt:string};
 export type Supervisor={id:string,name:string,credentials:string,start:string,end:string,verified:boolean,evidence:string,arrangement:string,employerConsent:boolean};
 export type ReferenceReview={notes:string,decision:string,reviewer:string,date:string};
-export type Baseline={id:string,week:string,therapy:number,other:number,supervision:number,notes:string};
-export type State={appliedUpdates?:string[],updatedThrough?:string,baselines:Baseline[],entries:Entry[],supervisors:Supervisor[],settings:{name:string,employer:string,role:string,start:string,totalGoal:number,directGoal:number,therapyGoal:number,weeklySupervision:number,notes:string},references:Record<string,ReferenceReview>,audit:{at:string,action:string}[]};
+export type Baseline={id:string,week:string,therapy:number,other:number,supervision:number,notes:string,reviewed?:boolean,exception?:string,source?:'reported'|'recurring'|'manual'};
+export type WeeklySchedule={enabled:boolean,startDate:string,therapy:number,other:number,supervision:number,closeDay:number,closeHour:number,supervisorName:string,notes:string};
+export type State={weeklySchedule?:WeeklySchedule,appliedUpdates?:string[],updatedThrough?:string,baselines:Baseline[],entries:Entry[],supervisors:Supervisor[],settings:{name:string,employer:string,role:string,start:string,totalGoal:number,directGoal:number,therapyGoal:number,weeklySupervision:number,notes:string},references:Record<string,ReferenceReview>,audit:{at:string,action:string}[]};
 export const initial:State={baselines:[],entries:[],supervisors:[],settings:{name:'Your name',employer:'Your workplace',role:'Clinical social worker',start:localDate(),totalGoal:3000,directGoal:1920,therapyGoal:960,weeklySupervision:1,notes:''},references:{},audit:[]};
 export function localDate(){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
 export function weekOf(date:string){const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));return d.toISOString().slice(0,10);}
@@ -46,3 +47,4 @@ export function reportedTotals(s:State,entries:Entry[]=s.entries,baselines:Basel
   out.assumed=out.assumedTherapy+out.assumedOther+out.assumedSupervision;
   out.total=out.actual+out.assumed;return out;
 }
+
