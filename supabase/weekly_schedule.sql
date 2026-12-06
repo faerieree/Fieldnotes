@@ -3,6 +3,25 @@
 create schema if not exists private;
 revoke all on schema private from public, anon, authenticated;
 
+create or replace function private.fieldnotes_sunday_calendar(p_payload jsonb)
+returns jsonb language plpgsql security invoker set search_path='' as $$
+declare rows jsonb; through_date date; result jsonb;
+begin
+ select coalesce(jsonb_agg(b||jsonb_build_object('week',((b->>'week')::date-extract(dow from (b->>'week')::date)::integer)::text) order by ord),'[]'::jsonb)
+ into rows from jsonb_array_elements(coalesce(p_payload->'baselines','[]'::jsonb)) with ordinality as x(b,ord);
+ if exists(select 1 from jsonb_array_elements(rows) b group by b->>'week' having count(*)>1) then
+  raise exception 'Two weekly records fall in the same Sunday–Thursday week. Review them before saving.' using errcode='22023';
+ end if;
+ result:=jsonb_set(jsonb_set(p_payload,'{baselines}',rows),'{calendarVersion}','"sunday-v1"'::jsonb);
+ if p_payload->>'updatedThrough' is not null then
+  through_date:=(p_payload->>'updatedThrough')::date;
+  result:=jsonb_set(result,'{updatedThrough}',to_jsonb((through_date-extract(dow from through_date)::integer)::text));
+ end if;
+ return result;
+end;
+$$;
+revoke all on function private.fieldnotes_sunday_calendar(jsonb) from public,anon,authenticated;
+
 create or replace function private.fieldnotes_apply_weekly_schedule(p_payload jsonb,p_as_of timestamptz)
 returns jsonb language plpgsql security invoker set search_path = '' as $$
 declare
@@ -13,6 +32,8 @@ declare
  therapy numeric; other_hours numeric; supervision numeric;
  i integer := 0; last_added text;
 begin
+ p_payload:=private.fieldnotes_sunday_calendar(p_payload);
+ records:=p_payload->'baselines';
  if s is null or s->>'enabled' is distinct from 'true' then return p_payload; end if;
  starts := (s->>'startDate')::date;
  close_day := (s->>'closeDay')::integer;
@@ -24,9 +45,9 @@ begin
     or close_day not between 0 and 6 or close_hour not between 0 and 23
     or least(therapy,other_hours,supervision)<0 or supervision>other_hours or therapy+other_hours>168
     or jsonb_typeof(records)<>'array' then return p_payload; end if;
- w := date_trunc('week',starts::timestamp)::date;
+ w := starts-extract(dow from starts)::integer;
  while w<=local_now::date and i<1000 and jsonb_array_length(records)<1000 loop
-  closes := w+((close_day+6)%7);
+  closes := w+close_day;
   if closes>=starts and (closes<local_now::date or (closes=local_now::date and extract(hour from local_now)>=close_hour))
      and not exists(select 1 from jsonb_array_elements(records) r where r->>'week'=w::text) then
    records := records || jsonb_build_array(jsonb_build_object(
@@ -73,3 +94,4 @@ revoke all on function private.fieldnotes_sync_weekly_hours() from public,anon,a
 -- NATIVE_CRON: excluded only by local Postgres tests without this extension.
 create extension if not exists pg_cron;
 select cron.schedule('reenote-weekly-hours','0 * * * *','select private.fieldnotes_sync_weekly_hours();');
+

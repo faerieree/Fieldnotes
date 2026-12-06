@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
-import {initial} from '../src/tracker.ts';
-import {ensureWeeklyRecords,weeklyRows,defaultSchedule,nextWeek} from '../src/weekly.ts';
+import {initial,weekOf} from '../src/tracker.ts';
+import {ensureWeeklyRecords,weeklyRows,defaultSchedule,nextWeek,normalizeSundayCalendar,workWeekLabel} from '../src/weekly.ts';
 import {stateSchema} from '../src/schema.ts';
 const schedule={...defaultSchedule('2026-10-26'),enabled:true};
 const fresh={...structuredClone(initial),weeklySchedule:schedule};
@@ -27,11 +27,25 @@ assert.equal(stateSchema.safeParse({...state,weeklySchedule:{...schedule,supervi
 // Eastern time, including the daylight-saving boundary; never log a future week.
 assert.equal(ensureWeeklyRecords({...fresh,weeklySchedule:{...schedule,startDate:'2026-10-26'}},new Date('2026-10-29T19:59:00Z')).baselines.length,0);
 assert.equal(ensureWeeklyRecords(fresh,new Date('2026-10-29T20:00:00Z')).baselines.length,1);
+const mondayDates=['2026-10-26','2026-11-02','2026-11-09','2026-11-16','2026-11-23','2026-11-30'];
+const sundayDates=['2026-10-25','2026-11-01','2026-11-08','2026-11-15','2026-11-22','2026-11-29'];
+const legacy={...structuredClone(state),calendarVersion:undefined,baselines:state.baselines.map((b,i)=>({...b,week:mondayDates[i]}))};
+const migrated=normalizeSundayCalendar(legacy);
+assert.deepEqual(migrated.baselines.map(b=>b.week),sundayDates);
+assert.deepEqual(migrated.baselines.map(({week,...rest})=>rest),legacy.baselines.map(({week,...rest})=>rest));
+assert.deepEqual(migrated.entries,legacy.entries);assert.deepEqual(migrated.settings,legacy.settings);
+assert.deepEqual(sums(migrated),sums(state));assert.equal(normalizeSundayCalendar(migrated),migrated);
+assert.equal(weekOf('2026-11-29'),'2026-11-29');assert.equal(weekOf('2026-12-03'),'2026-11-29');
+assert.equal(weekOf('2026-12-06'),'2026-12-06');assert.equal(nextWeek(state,thursday).week,'2026-12-06');
+assert.equal(workWeekLabel('2026-11-29'),'Nov 29 – Dec 3, 2026');
+assert.throws(()=>normalizeSundayCalendar({...legacy,baselines:[...legacy.baselines,{...legacy.baselines[0],id:'duplicate',week:'2026-10-25'}]}),/Two weekly records/);
 const db=new PGlite();
 await db.exec(`create schema auth; create role authenticated; create role anon; create table auth.users(id uuid primary key); create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$; create function auth.jwt() returns jsonb language sql stable as $$select '{}'::jsonb$$;`);
 await db.exec(await readFile(new URL('../supabase/setup.sql',import.meta.url),'utf8'));
 const sql=await readFile(new URL('../supabase/weekly_schedule.sql',import.meta.url),'utf8');
 await db.exec(sql.split('-- NATIVE_CRON:')[0]);
+assert.deepEqual((await db.query('select private.fieldnotes_sunday_calendar($1::jsonb) as payload',[JSON.stringify(legacy)])).rows[0].payload,migrated);
+assert.deepEqual((await db.query('select private.fieldnotes_sunday_calendar($1::jsonb) as payload',[JSON.stringify(migrated)])).rows[0].payload,migrated);
 for(const date of ['2026-10-29T19:59:00Z','2026-10-29T20:00:00Z','2026-12-03T21:01:00Z','2026-12-10T20:59:00Z','2026-12-10T21:00:00Z']){
  const actual=(await db.query('select private.fieldnotes_apply_weekly_schedule($1::jsonb,$2::timestamptz) as payload',[JSON.stringify(fresh),date])).rows[0].payload;
  assert.deepEqual(actual,ensureWeeklyRecords(fresh,new Date(date)));
@@ -44,4 +58,5 @@ await assert.rejects(()=>db.query('select private.fieldnotes_sync_weekly_hours()
 await db.exec('reset role; set role anon');
 await assert.rejects(()=>db.query('select private.fieldnotes_apply_weekly_schedule($1::jsonb,now())',[JSON.stringify(fresh)]),e=>e.code==='42501');
 await db.close();
-console.log('PASS: 20+12=32, separate 6h supervision, weekly catchup, Eastern close/DST, preserved vacation edits, idempotence, matching JS/Postgres recurrence, private scheduler denied to clients.');
+console.log('PASS: all historic weeks converted to Sunday without changing hours, notes or exceptions; 20+12=32, separate 6h supervision, weekly catchup, Eastern close/DST, preserved vacation edits, idempotence, matching JS/Postgres recurrence, private scheduler denied to clients.');
+

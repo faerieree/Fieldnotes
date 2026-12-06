@@ -4,7 +4,7 @@ import {PGlite} from '@electric-sql/pglite';
 import {initial,totals,stateOf,reportedTotals,weekOf} from '../src/tracker.ts';
 import {stateSchema} from '../src/schema.ts';
 const state=structuredClone(initial);state.settings.start='2026-10-26';
-state.baselines=['2026-10-26','2026-11-02','2026-11-09','2026-11-16','2026-11-23','2026-11-30'].map(week=>({id:week,week,therapy:20,other:11,supervision:1,notes:'Schedule assumption for arithmetic tests'}));
+state.baselines=['2026-10-25','2026-11-01','2026-11-08','2026-11-15','2026-11-22','2026-11-29'].map(week=>({id:week,week,therapy:20,other:11,supervision:1,notes:'Schedule assumption for arithmetic tests'}));
 assert.equal(initial.entries.length,0);assert.equal(initial.baselines.length,0);assert.equal(totals(state).confirmed,0);
 let report=reportedTotals(state);assert.deepEqual([report.total,report.therapy,report.other,report.supervision],[192*60,120*60,66*60,6*60]);
 const entry={id:'one',date:'2026-11-02',context:'Client A',category:'Individual sessions',minutes:60,bucket:'therapy',mode:'In person',supervisionType:'Not applicable',groupSize:0,supervisor:'sup',status:'pending',tentative:true,notes:'',reviewer:'',basis:'',reviewedAt:'',createdAt:'',updatedAt:''};
@@ -12,7 +12,7 @@ state.entries=[entry];assert.equal(reportedTotals(state).total,192*60);assert.eq
 state.supervisors=[{id:'sup',name:'Supervisor',credentials:'LCSW',start:'2026-10-26',end:'',verified:true,evidence:'Verified license and supervision training',arrangement:'External',employerConsent:true}];
 const supervision={...entry,id:'sup1',category:'Supervision',bucket:'supervision',supervisionType:'Individual',status:'approved',tentative:false,reviewer:'Reviewer',basis:'Reviewed'};
 state.entries.push(supervision);entry.status='approved';entry.tentative=false;entry.reviewer='Reviewer';entry.basis='Reviewed';assert.equal(totals(state).confirmed,120);assert.equal(reportedTotals(state).total,192*60);
-state.supervisors[0].verified=false;assert.equal(totals(state).confirmed,0);assert.equal(stateOf(entry,state),'clarification');assert.equal(weekOf('2026-12-03'),'2026-11-30');
+state.supervisors[0].verified=false;assert.equal(totals(state).confirmed,0);assert.equal(stateOf(entry,state),'clarification');assert.equal(weekOf('2026-12-03'),'2026-11-29');
 assert.equal(stateSchema.safeParse(state).success,true);assert.equal(stateSchema.safeParse({...state,entries:[{...entry,minutes:-60}]}).success,false);
 console.log('PASS: empty public defaults, 192-hour arithmetic, no double-counting, approval separation, and imported record validation.');
 const db=new PGlite();
@@ -31,3 +31,4 @@ await db.exec(`set request.jwt.claim.email='owner@example.test';`);assert.equal(
 await db.exec('reset role; set role anon;');
 await assert.rejects(()=>db.query('select payload from public.hours_workspaces'),e=>e.code==='42501');await assert.rejects(()=>db.query('select public.save_hours_workspace(0,$1::jsonb)',[JSON.stringify(state)]),e=>e.code==='42501');
 await db.close();console.log('PASS: actual Postgres row-level isolation, private cloud saves, revision conflicts, cross-account write denial, and anonymous access denial.');
+

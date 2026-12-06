@@ -24,6 +24,10 @@ begin
   if p_expected_revision < 0 or p_expected_revision is null or p_payload is null or jsonb_typeof(p_payload) <> 'object' or pg_column_size(p_payload) > 8388608 then
     raise exception 'Invalid workspace payload' using errcode = '22023';
   end if;
+  if p_payload->>'calendarVersion' is distinct from 'sunday-v1' or exists (
+    select 1 from jsonb_array_elements(coalesce(p_payload->'baselines','[]'::jsonb)) b
+    where extract(dow from (b->>'week')::date)<>0
+  ) then raise exception 'The weekly calendar has been updated. Refresh reenote before saving.' using errcode='22023'; end if;
   if p_expected_revision = 0 then
     insert into public.hours_workspaces(user_id,payload,revision) values(auth.uid(),p_payload,1)
     on conflict (user_id) do nothing returning revision into next_revision;
@@ -62,3 +66,4 @@ $$;
 revoke all on function public.claim_hours_bootstrap() from public,anon;
 grant execute on function public.claim_hours_bootstrap() to authenticated;
 commit;
+

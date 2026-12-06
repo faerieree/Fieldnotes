@@ -17,11 +17,19 @@ Use Settings → Download backup / Restore backup. Restore is validated and repl
 
 ## Weekly log
 
-The overview and weekly table count reported work immediately; optional weekly review does not gate totals. The recurring template is 20 therapy + 12 other = 32 hours, with 1 supervision hour INCLUDED within the 12. Supervision has its own column, total and running log. Internally the legacy weekly record stores 11 other + 1 supervision, preserving the existing data format without double-counting. The remaining other work is kept together, without inventing category allocations.
+The overview and weekly table use Sunday–Thursday date ranges and count reported work immediately; optional weekly review does not gate totals. The recurring template is 20 therapy + 12 other = 32 hours, with 1 supervision hour INCLUDED within the 12. Supervision has its own column, total and running log. Internally the legacy weekly record stores 11 other + 1 supervision, preserving the existing data format without double-counting. The remaining other work is kept together, without inventing category allocations.
 
 Recurring schedules are private account settings, never embedded in public source. A private Postgres worker runs hourly via pg_cron, adding only completed, missing weeks at the configured Eastern-time close. The app also catches up on load. Existing records, including zero-hour vacation weeks, are never overwritten by recurrence. Settings can pause updates or change future hours, supervisor, start date and week close. Defaults for new accounts have recurrence disabled until configured. If the Free project is paused, background updates resume when it is active and missing weeks are caught up.
 
 Detailed activities are optional and replace matching time within a weekly allocation. If recorded activities exceed an allocation, the greater amount is shown. All totals describe reported work; licensure interpretations and supervisor eligibility are retained separately as tentative reference notes.
+
+## Appearance and work-week changes
+
+The moon/sun control switches between light and dark mode. The choice is saved on the device, and the initial choice follows the system preference. Theme loading happens before paint on both the sign-in page and workspace.
+
+Existing installations can run `supabase/sunday_calendar.sql` to move all historical Monday week labels to their containing Sunday, without changing activity dates, tracking start dates, hours, IDs or exception/review data. The conversion is idempotent. Legacy backups are converted on restore. A stale pre-conversion browser must refresh before saving, preventing duplicate Monday allocations. The configured Thursday close remains 4 PM Eastern.
+
+The intended Pages URL after the repository rename is `https://faerieree.github.io/reenote/`. Rename the GitHub repository to `reenote`, then update Supabase’s Site URL and allowed redirect URL to that address and deploy from the renamed repository. Relative asset paths support either repository name.
 
 ## Free-plan limits
 
@@ -38,5 +46,6 @@ Official references:
 - https://supabase.com/pricing
 - https://supabase.com/docs/guides/database/postgres/row-level-security
 - https://supabase.com/docs/guides/getting-started/api-keys
+
 
 

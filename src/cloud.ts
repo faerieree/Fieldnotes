@@ -1,7 +1,7 @@
 import {createClient, type SupabaseClient} from '@supabase/supabase-js';
 import {stateSchema} from './schema';
 import {initial,type State} from './tracker';
-import {ensureWeeklyRecords} from './weekly';
+import {ensureWeeklyRecords,normalizeSundayCalendar} from './weekly';
 let client:SupabaseClient|null=null;
 export async function initializeCloud(){
   const r=await fetch(import.meta.env.BASE_URL+'config.json',{cache:'no-store'});
@@ -22,7 +22,7 @@ export async function loadWorkspace(userId:string):Promise<{state:State,revision
   return {state:stateSchema.parse(data.payload) as State,revision:Number(data.revision)};
 }
 export async function saveWorkspace(state:State,expectedRevision:number):Promise<number>{
-  const valid=stateSchema.parse(state);
+  const valid=stateSchema.parse(normalizeSundayCalendar(state));
   const {data,error}=await cloud().rpc('save_hours_workspace',{p_expected_revision:expectedRevision,p_payload:valid});
   if(error){if(error.code==='40001')throw new Error('Your hours changed on another device. Close this form and refresh the cloud record before saving. Your current draft has not been uploaded.');throw new Error(error.message);}
   if(!Number.isSafeInteger(Number(data))||Number(data)<1)throw new Error('The cloud save did not return a valid revision.');
@@ -30,7 +30,7 @@ export async function saveWorkspace(state:State,expectedRevision:number):Promise
 }
 export function parseBackup(text:string):State{
   if(new TextEncoder().encode(text).length>8*1024*1024)throw new Error('The backup is larger than 8 MB.');
-  const parsed=JSON.parse(text);return stateSchema.parse(parsed.state??parsed) as State;
+  const parsed=JSON.parse(text);return normalizeSundayCalendar(stateSchema.parse(parsed.state??parsed) as State);
 }
 
 
@@ -45,3 +45,4 @@ export async function loadWeeklyWorkspace(userId:string){
  }
  throw new Error('Please refresh your cloud record.');
 }
+
